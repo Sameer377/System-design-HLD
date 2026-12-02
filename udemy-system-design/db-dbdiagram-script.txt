@@ -1,0 +1,360 @@
+Table users {
+  id uuid [pk]
+  name varchar
+  email varchar [unique]
+  password_hash varchar
+  auth_provider varchar
+  provider_user_id varchar
+  status varchar
+  email_verified boolean
+  profile_image_key varchar
+  last_login_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (auth_provider, provider_user_id) [unique]
+  }
+}
+
+Table instructor_profiles {
+  user_id uuid [pk, ref: - users.id]
+  status varchar
+  headline varchar
+  bio text
+  website_url varchar
+  linkedin_url varchar
+  expertise varchar
+  approved_at timestamptz
+  created_at timestamptz
+  updated_at timestamptz
+}
+
+
+Table admin_users {
+  id uuid [pk]
+  name varchar
+  email varchar [unique]
+  sso_subject varchar
+  admin_role varchar
+  mfa_enabled boolean
+  status varchar
+  last_login_at timestamptz
+  created_at timestamptz
+}
+
+Table moderation_cases {
+  id bigint [pk]
+  target_type varchar
+  target_id uuid
+  reported_by uuid
+  reason varchar
+  status varchar
+  assigned_admin_id uuid [ref: > admin_users.id]
+  resolution varchar
+  created_at timestamptz
+  resolved_at timestamptz
+
+  indexes {
+    (status, created_at)
+    (target_type, target_id)
+  }
+}
+
+Table admin_audit_logs {
+  id bigint [pk]
+  admin_id uuid [ref: > admin_users.id]
+  action varchar
+  target_type varchar
+  target_id uuid
+  created_at timestamptz
+
+  indexes {
+    (admin_id, created_at)
+    (target_type, target_id)
+  }
+}
+
+Table categories {
+  id int [pk]
+  name varchar [unique]
+  parent_id int [ref: > categories.id]
+}
+
+Table courses {
+  id uuid [pk]
+  instructor_id uuid
+  title varchar
+  description text
+  price decimal
+  currency varchar
+  status varchar
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    instructor_id
+  }
+}
+
+Table course_categories {
+  course_id uuid [ref: > courses.id]
+  category_id int [ref: > categories.id]
+
+  indexes {
+    (course_id, category_id) [pk]
+    category_id
+  }
+}
+
+Table thumbnails {
+  id uuid [pk]
+  course_id uuid [ref: > courses.id]
+  object_key varchar
+  created_at timestamptz
+
+  indexes {
+    course_id
+  }
+}
+
+Table lessons {
+  id uuid [pk]
+  course_id uuid [ref: > courses.id]
+  title varchar
+  position int
+  is_free boolean
+  created_at timestamptz
+
+  indexes {
+    (course_id, position) [unique]
+  }
+}
+
+Table videos {
+  id uuid [pk]
+  lesson_id uuid [unique, ref: - lessons.id]
+  original_key varchar
+  uploaded_by uuid [ref: - users.id]
+  master_manifest_key varchar
+  duration_seconds int
+  total_segments int
+  version int
+  status varchar
+  created_at timestamptz
+}
+
+Table video_renditions {
+  id uuid [pk]
+  video_id uuid [ref: > videos.id]
+  resolution varchar
+  manifest_key varchar
+  status varchar
+  created_at timestamptz
+
+
+  indexes {
+    (video_id, resolution) [unique]
+  }
+}
+
+Table video_outbox {
+  id bigint [pk]
+  video_id uuid
+  object_key varchar
+  resolution varchar
+  created_at timestamptz
+  status enum
+  published_at timestamptz
+}
+
+Ref: "courses"."id" -? "users"."id"
+
+Table reviews {
+  id uuid [pk]
+  course_id uuid [ref: > courses.id]
+  user_id uuid
+  rating int
+  comment text
+  status varchar
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (course_id, created_at)
+    (user_id, course_id) [unique]
+  }
+}
+
+Table comments {
+  id uuid [pk]
+  lesson_id uuid [ref: > lessons.id]
+  user_id uuid
+  parent_id uuid [ref: > comments.id]
+  body text
+  status varchar
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (lesson_id, created_at)
+    parent_id
+  }
+}
+
+Table enrollments {
+  user_id uuid [ref: > users.id]
+  course_id uuid [ref: > courses.id]
+  payment_id uuid
+  source varchar
+  status varchar
+  enrolled_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, course_id) [pk]
+    course_id
+  }
+}
+
+Table payments {
+  id uuid [pk]
+  user_id uuid [ref: > users.id]
+  course_id uuid [ref: > courses.id]
+  amount decimal
+  currency varchar
+  status enum
+  gateway_ref varchar [unique]
+  created_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, created_at)
+  }
+}
+
+Table payment_outbox {
+  id bigint [pk]
+  payment_id uuid [ref: > payments.id]
+  user_id uuid
+  course_id uuid
+  created_at timestamptz
+  status enum
+  published_at timestamptz
+}
+
+Table lesson_progress {
+  user_id uuid [ref: > users.id]
+  course_id uuid [ref: > courses.id]
+  lesson_id uuid [ref: > lessons.id]
+  video_id uuid [ref: > videos.id]
+  total_segments int
+  bitmap bit_varying
+  last_position_sec int
+  status enum
+  completed_at timestamptz
+  updated_at timestamptz
+
+  indexes {
+    (user_id, course_id, lesson_id) [pk]
+  }
+}
+
+Table course_progress {
+  user_id uuid [ref: > users.id]
+  course_id uuid [ref: > courses.id]
+  completed_lessons int
+  total_lessons int
+  status enum
+  completed_at timestamptz
+
+  indexes {
+    (user_id, course_id) [pk]
+  }
+}
+
+Table progress_outbox {
+  id bigint [pk]
+  user_id uuid [ref: > users.id]
+  course_id uuid [ref: > courses.id]
+  status enum
+  created_at timestamptz
+  published_at timestamptz
+}
+
+
+Table certificates {
+  id uuid
+  user_id uuid
+  course_id uuid
+  certificate_number varchar(100)
+  issued_at timestamp
+  status varchar(20)
+  file_key varchar(500)
+  created_at timestamp
+}
+
+Table certificate_outbox {
+  id bigint
+  certificate_id uuid
+  event_type varchar(50)
+  status varchar(20)
+  created_at timestamp
+  published_at timestamp
+}
+
+Ref: certificate_outbox.certificate_id > certificates.id
+
+
+
+Table notification_preferences {
+  preference_id uuid [pk]
+  user_id uuid [not null, unique]
+  email_enabled boolean [default: true]
+  push_enabled boolean [default: true]
+  in_app_enabled boolean [default: true]
+  promotional_enabled boolean [default: false]
+  updated_at timestamp
+}
+
+Table notification_templates {
+  template_id uuid [pk]
+  name varchar(100) [not null]
+  event_type varchar(100) [not null]
+  channel varchar(20) [not null, note: 'EMAIL, PUSH, IN_APP']
+  subject varchar(255)
+  body_template text [not null]
+  status varchar(20) [not null, note: 'ACTIVE, INACTIVE']
+  version int [not null, default: 1]
+  created_at timestamp
+  updated_at timestamp
+
+  indexes {
+    (name, channel, version) [unique]
+  }
+}
+
+Table notification_campaigns {
+  campaign_id uuid [pk]
+  course_id uuid [not null]
+  title varchar(255) [not null]
+  message text [not null]
+  type varchar(50) [not null, note: 'COURSE_UPDATE, PROMOTIONAL']
+  status varchar(20) [not null, note: 'DRAFT, PROCESSING, COMPLETED, FAILED']
+  created_at timestamp
+  completed_at timestamp
+}
+
+Table notifications {
+  notification_id uuid [pk]
+  user_id uuid [not null]
+  template_id uuid
+  title varchar(255) [not null]
+  message text [not null]
+  type varchar(50) [not null]
+  delivery_status varchar(20) [not null, note: 'PENDING, SENT, FAILED']
+  read_at timestamp
+  created_at timestamp
+}
+
+Ref: notification_templates.template_id < notifications.template_id
